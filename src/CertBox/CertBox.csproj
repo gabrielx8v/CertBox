@@ -13,7 +13,7 @@
     <AssemblyTitle>CertBox</AssemblyTitle>
     <Description>Inspeção e exportação de certificados</Description>
     <Version>2.3.1</Version>
-    <AvaloniaVersion>12.1.6</AvaloniaVersion>
+    <AvaloniaVersion>12.2.1</AvaloniaVersion>
     <Authors>Gabriel and CertBox contributors</Authors>
     <Copyright>Copyright (C) 2026 Gabriel and CertBox contributors</Copyright>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
