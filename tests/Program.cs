@@ -345,4 +345,104 @@ Check("links do projeto aceitam somente repositório GitHub HTTPS e normalizam .
         Equal(ProjectInfo.ParseRepository(invalid), null);
     Equal(ProjectInfo.LicenseId, "GPL-3.0-or-later");
 });
+Check("texto descritivo do OpenSSL entre blocos PEM é ignorado", () =>
+{
+    var described = Write("openssl-descricoes.pem", "Bag Attributes\n    localKeyID: 01\nsubject=CN = dominio.exemplo.test\n" + domainCert.ExportCertificatePem()
+        + "\n 1 s:CN = CA Baixa Teste\n   i:CN = CA Alta Teste\n" + lowerCert.ExportCertificatePem() + "\nKey Attributes: <No Attributes>\n" + rsa.ExportPkcs8PrivateKeyPem() + "\n---\nfim\n");
+    var info = PemService.Inspect(described);
+    Equal(info.Kind, InputKind.Bundle); Equal(info.Certificates.Count, 2);
+    var ids = new[] { CertificateChain.Fingerprint(domainCert), CertificateChain.Fingerprint(lowerCert) };
+    Equal(PemService.ExportSelected(new[] { described }, ids), Certs(domainCert, lowerCert));
+    Equal(PemService.ExtractPrivateKey(described), rsa.ExportPkcs8PrivateKeyPem().Replace("\r\n", "\n") + "\n");
+});
+Check("bloco PEM danificado não é ignorado como texto", () =>
+{
+    var valid = domainCert.ExportCertificatePem();
+    var truncated = lowerCert.ExportCertificatePem()[..200];
+    Throws<ArgumentException>(() => PemService.Inspect(Write("truncado-fim.pem", valid + "\n" + truncated)));
+    Throws<ArgumentException>(() => PemService.Inspect(Write("truncado-inicio.pem", truncated + "\n" + valid)));
+    Throws<ArgumentException>(() => PemService.Inspect(Write("sem-inicio.pem", valid + "\nAAAA\n-----END CERTIFICATE-----\n")));
+});
+Check("chave EC com bloco EC PARAMETERS é aceita e exportada sem ele", () =>
+{
+    var parameters = PemEncoding.WriteString("EC PARAMETERS", Convert.FromHexString("06082A8648CE3D030107"));
+    var path = Write("ecparam.key", parameters + "\n" + ec.ExportECPrivateKeyPem());
+    Equal(PemService.Inspect(path).Kind, InputKind.PrivateKey);
+    Equal(PemService.ExtractPrivateKey(path), ec.ExportECPrivateKeyPem().Replace("\r\n", "\n") + "\n");
+    using var result = X509Certificate2.CreateFromPem(PemService.Build(path, ecCrt), PemService.Build(path, ecCrt)); Equal(result.HasPrivateKey, true);
+    Throws<ArgumentException>(() => PemService.Inspect(Write("so-parametros.key", parameters)));
+});
+Check("certificado não marcado e sem ligação não bloqueia a exportação e gera aviso", () =>
+{
+    var domainId = CertificateChain.Fingerprint(domainCert); var lowerId = CertificateChain.Fingerprint(lowerCert); var rootId = CertificateChain.Fingerprint(rootCert);
+    using var strangerKey = RSA.Create(2048);
+    var req = new CertificateRequest("CN=CA Sem Ligação", strangerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1); Extensions(req, true, 1);
+    using var stranger = req.CreateSelfSigned(since, until);
+    var strangerPath = Write("ca-sem-ligacao.crt", stranger.ExportCertificatePem()); var strangerId = CertificateChain.Fingerprint(stranger);
+    var unrelated = PemService.ExportSelectedWithWarning(new[] { domainPath, caPath, strangerPath }, new[] { domainId, lowerId });
+    Equal(unrelated.Content, Certs(domainCert, lowerCert)); Equal(unrelated.Warning != null, true);
+    var gap = PemService.ExportSelectedWithWarning(new[] { domainPath, rootPath }, new[] { domainId });
+    Equal(gap.Content, Certs(domainCert)); Equal(gap.Warning != null, true);
+    Equal(PemService.ExportSelectedWithWarning(new[] { allPemPath }, new[] { domainId }).Warning, null);
+    // A checked certificate must still belong to the chain, and a skipped intermediate is placed using the full set.
+    Throws<ArgumentException>(() => PemService.ExportSelected(new[] { domainPath, caPath, strangerPath }, new[] { domainId, strangerId }));
+    Throws<ArgumentException>(() => PemService.ExportSelected(new[] { domainPath, rootPath }, new[] { domainId, rootId }));
+    Equal(PemService.ExportSelected(new[] { rootPath, strangerPath, caPath, domainPath }, new[] { rootId, domainId }), Certs(domainCert, rootCert));
+});
+// Generated with OpenSSL: self-signed Ed25519 CA and RSA-PSS CA with the maximum salt length.
+const string ed25519Root = """
+-----BEGIN CERTIFICATE-----
+MIIBJTCB2KADAgECAhRW5W8WTFhGbkEyM2uXtMebBewUbDAFBgMrZXAwETEPMA0G
+A1UEAwwGZWRyb290MB4XDTI2MTIzMTAyMjQxMloXDTM1MDMxOTAyMjQxMlowETEP
+MA0GA1UEAwwGZWRyb290MCowBQYDK2VwAyEA2r6tXqv+p62fInyHpPeet2mK4mcv
+57Q6qSjxe8OrODmjQjBAMB0GA1UdDgQWBBQ/hScwmTLG0MORBg+MQ2TRXLAWnTAP
+BgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwICBDAFBgMrZXADQQDIFZLmrgtp
+wgp2cKPfJR3HR7xHCiirDoo16q1FGB2RdUL390qc0Lj830OzkdB8Fqbh4y18BU12
+KWcaqwG9BmgA
+-----END CERTIFICATE-----
+""";
+const string pssRootMaxSalt = """
+-----BEGIN CERTIFICATE-----
+MIIDSjCCAf2gAwIBAgIUVYkVFiL0cpVWPOgNrnxLxSXKvxMwQgYJKoZIhvcNAQEK
+MDWgDzANBglghkgBZQMEAgEFAKEcMBoGCSqGSIb3DQEBCDANBglghkgBZQMEAgEF
+AKIEAgIA3jAQMQ4wDAYDVQQDDAVwc3NjYTAeFw0yNjEyMzEwMjI0MTJaFw0yNzA0
+MTAwMjI0MTJaMBAxDjAMBgNVBAMMBXBzc2NhMIIBIjANBgkqhkiG9w0BAQEFAAOC
+AQ8AMIIBCgKCAQEA1dZQ7H5ciXDjB1f8aDdXozggP+V4v4V8VGSiY9JpvPi2Lrtz
+hkH5G8PIvy2GVdkk5N61sQHBg36IOrtGz4pD+g8o85j0xjKv7KU4kaJoP3w7hTS9
+R0hUS4sMYKlzI1rygU9oJsQOhDIQ8HWh4a6BD/GcIKXKAAX77L4AOPdt3Ok4H9Ua
+imd6mfXH5NA8M65rkNecFpahVlmS+dSxMoLfGajD3P6gVOoh/vR3fIY9hIUWNVI6
+ZfHQwgv5sUxR0Y+G7UFaY3hEKEhhtnw4FK9R2wDDqDfStMACJRaz+XVktx2KgmMO
+5qFbtPtoakTrUzHbUjW7brLf4M4Ga1baE7x05QIDAQABozIwMDAdBgNVHQ4EFgQU
+iPtgtam1zhcSN8qb5vy5clqON7MwDwYDVR0TAQH/BAUwAwEB/zBCBgkqhkiG9w0B
+AQowNaAPMA0GCWCGSAFlAwQCAQUAoRwwGgYJKoZIhvcNAQEIMA0GCWCGSAFlAwQC
+AQUAogQCAgDeA4IBAQDM0G28M2EeOXuPhSChIMC/qKwinvIQlHNYUnTM5zlQZN2/
+cDx9r1d9AGIyzHxq+2fzLa+5ctABwVg70RC6GBNnV+TZvlc8mQ/glnR59Wd23Un2
+hV9KbjhkUG8ckSn+5qP/AE9tMKs+weHGg2RLwdTOcT00Lc4ux1Hkljvu+bU9LrGO
+mh2ezj8IeqbFLBd3tIMcwdOFMlAuYxVD8zOWVRMJBIqYI4vJ+YmCvHPr0kP4/zAb
+UZ9bB6f2yGxdZy7DBINVjruzhyubp+bSI38ZesLNtRu9tZWrAKCBMPNTPPZ4LoWs
+/CR62An6QwlWSnIEA6ITEhQNB0nqFOB/OUuRoKmi
+-----END CERTIFICATE-----
+""";
+Check("raiz com algoritmo não verificável é exibida, sinalizada e exportável", () =>
+{
+    foreach (var (name, pem) in new[] { ("raiz-ed25519.crt", ed25519Root), ("raiz-pss-salt.crt", pssRootMaxSalt) })
+    {
+        var path = Write(name, pem); var info = PemService.Inspect(path).Certificates.Single();
+        Equal(info.IsRoot, true);
+        Equal(info.AdditionalFields[0].Value, CertificateChain.UncheckedSignature);
+        Equal(PemService.ExportSelected(new[] { path }, new[] { info.Fingerprint }), pem.Replace("\r\n", "\n").Trim() + "\n");
+    }
+    Equal(PemService.Inspect(rootPath).Certificates.Single().AdditionalFields.Any(f => f.Value == CertificateChain.UncheckedSignature), false);
+});
+Check("lote carrega arquivos válidos e identifica os inválidos", () =>
+{
+    var invalid = Write("nao-e-certificado.crt", "texto"); var missing = Path.Combine(directory, "inexistente.crt");
+    var selected = new ConversionSelection();
+    var rejected = selected.Accept(new[] { domainPath, invalid, caPath, missing });
+    Equal(string.Join(",", rejected.Select(r => r.Path)), invalid + "," + missing);
+    Equal(selected.Certificates.Count, 2);
+    Equal(selected.Accept(new[] { invalid, missing }).Count, 2); Equal(selected.Certificates.Count, 2);
+    Throws<ArgumentException>(() => selected.Accept(new[] { invalid }));
+    Equal(selected.Accept(new[] { rootPath }).Count, 0);
+});
 Console.WriteLine($"{count} testes passaram. Fixtures: {directory}");

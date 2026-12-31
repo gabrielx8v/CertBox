@@ -152,6 +152,10 @@ internal static class Program
                 && fullLicense.Contains("GNU GENERAL PUBLIC LICENSE") && fullLicense.Contains("WITHOUT ANY WARRANTY"), "GPL integral acessível em " + language);
             about.BackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
+        selection.Clear();
+        Invoke(window, "Accept", new object[] { new[] { Path.Combine(fixtures, "raiz.crt"), Path.Combine(fixtures, "nao-e-certificado.crt") } });
+        var loadStatus = (TextBlock)Field(window, "status");
+        Require(selection.Certificates.Count == 1 && loadStatus.IsVisible && loadStatus.Text!.Contains("nao-e-certificado.crt — "), "arquivo inválido é identificado sem descartar os válidos");
         L.Use("pt");
         Console.WriteLine("Verificações da interface passaram. Nenhuma janela foi exibida.");
     }

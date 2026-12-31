@@ -10,4 +10,6 @@ Export CRT saves only checked certificates, without a private key. Create PEM al
 
 PEM/DER certificates and RSA, EC and DSA keys are accepted in the formats documented in the README. PFX/P12, PKCS#7, OpenSSH, Ed25519 and PEM with legacy Proc-Type encryption are unsupported. Limits are 32 certificate files, one key, 128 certificates and 16 MB per file.
 
+Descriptions written by OpenSSL between PEM blocks are ignored; damaged blocks are rejected. Unchecked certificates that are not linked to the domain do not prevent the export and produce a warning. Root CAs with an unsupported signature algorithm, such as Ed25519, are displayed with a note that the signature was not checked.
+
 CRT and KEY files can also contain PEM text; an extension indicates the usual purpose and does not guarantee encoding. The app identifies file contents.

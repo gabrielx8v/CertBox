@@ -23,6 +23,12 @@ public sealed record CertificateInfo(string Subject, string Issuer, string Finge
     public IReadOnlyList<CertificateField> AdditionalFields { get; init; } = Array.Empty<CertificateField>();
 }
 
+/// <summary>The signature may be valid, but this version cannot check its algorithm.</summary>
+public sealed class UnsupportedSignatureException : ArgumentException
+{
+    public UnsupportedSignatureException(string message) : base(message) { }
+}
+
 public sealed record ChainSummary(IReadOnlyList<CertificateInfo> Certificates, string? Warning);
 
 /// <summary>
@@ -31,10 +37,37 @@ public sealed record ChainSummary(IReadOnlyList<CertificateInfo> Certificates, s
 /// </summary>
 public static class CertificateChain
 {
-    public static IReadOnlyList<X509Certificate2> OrderForExport(IReadOnlyList<X509Certificate2> certificates)
+    /// <summary>
+    /// Orders the selected certificates. Unselected ones only help to connect the chain,
+    /// so an unrelated or incomplete set of them does not block the export.
+    /// </summary>
+    public static IReadOnlyList<X509Certificate2> OrderForExport(IReadOnlyList<X509Certificate2> certificates, IReadOnlySet<string> fingerprints)
     {
-        if (certificates.Any(c => !IsCa(c))) return Order(certificates);
-        // CA-only exports are valid too. Place children before their supplied issuers.
+        var selected = certificates.Where(c => fingerprints.Contains(Fingerprint(c))).ToArray();
+        if (selected.All(IsCa)) return OrderCas(certificates.Where(IsCa)).Where(c => fingerprints.Contains(Fingerprint(c))).ToArray();
+        try { return Order(selected); }
+        catch (ArgumentException) when (selected.Length < certificates.Count && selected.Count(c => !IsCa(c)) == 1)
+        {
+            // The selection may skip an intermediate: use the whole set to place it.
+            var chain = Chain(selected.Single(c => !IsCa(c)), certificates);
+            if (selected.ExceptBy(chain.Select(Fingerprint), Fingerprint).Any()) throw new ArgumentException(L.T(UnlinkedMessage));
+            return chain.Where(c => fingerprints.Contains(Fingerprint(c))).ToArray();
+        }
+    }
+
+    public static bool HasUnlinkedUnselected(IReadOnlyList<X509Certificate2> certificates, IReadOnlySet<string> fingerprints)
+    {
+        var domain = certificates.Where(c => !IsCa(c) && fingerprints.Contains(Fingerprint(c))).ToArray();
+        if (domain.Length != 1) return false;
+        var unselected = certificates.Where(c => !fingerprints.Contains(Fingerprint(c))).ToArray();
+        if (unselected.Length == 0) return false;
+        try { return unselected.ExceptBy(Chain(domain[0], certificates).Select(Fingerprint), Fingerprint).Any(); }
+        catch (ArgumentException) { return true; }
+    }
+
+    // CA-only exports are valid too. Place children before their supplied issuers.
+    private static List<X509Certificate2> OrderCas(IEnumerable<X509Certificate2> certificates)
+    {
         var remaining = certificates.ToList();
         var ordered = new List<X509Certificate2>();
         while (remaining.Count > 0)
@@ -62,8 +95,15 @@ public static class CertificateChain
     {
         try
         {
-            return new(certificate.Subject, certificate.Issuer, Fingerprint(certificate), IsCa(certificate),
-                IsCa(certificate) && SameName(certificate.SubjectName, certificate.IssuerName) && VerifySignature(certificate, certificate), DnsNames(certificate))
+            // A root signed with an unsupported algorithm is still displayed, flagged as not checked.
+            var root = IsCa(certificate) && SameName(certificate.SubjectName, certificate.IssuerName);
+            var checkedSignature = true;
+            if (root)
+                try { root = VerifySignature(certificate, certificate); }
+                catch (UnsupportedSignatureException) { checkedSignature = false; }
+            var additional = DescribeAdditionalFields(certificate);
+            if (!checkedSignature) additional.Insert(0, new("Verificação da assinatura", UncheckedSignature));
+            return new(certificate.Subject, certificate.Issuer, Fingerprint(certificate), IsCa(certificate), root, DnsNames(certificate))
             {
                 Name = certificate.GetNameInfo(X509NameType.SimpleName, false),
                 NotBefore = certificate.NotBefore.ToUniversalTime(),
@@ -71,13 +111,16 @@ public static class CertificateChain
                 SerialNumber = certificate.SerialNumber,
                 PublicKey = DescribePublicKey(certificate),
                 SignatureAlgorithm = certificate.SignatureAlgorithm.FriendlyName ?? certificate.SignatureAlgorithm.Value ?? "—",
-                AdditionalFields = DescribeAdditionalFields(certificate)
+                AdditionalFields = additional
             };
         }
         catch (AsnContentException ex) { throw new ArgumentException(L.F("Extensão X.509 inválida em {0}", certificate.Subject), ex); }
     }
 
-    private static IReadOnlyList<CertificateField> DescribeAdditionalFields(X509Certificate2 certificate)
+    public const string UncheckedSignature = "Não verificada: algoritmo não suportado nesta versão";
+    private const string UnlinkedMessage = "Há certificados sem ligação com o domínio. A cadeia pode estar incompleta ou conter uma CA de outro certificado.";
+
+    private static List<CertificateField> DescribeAdditionalFields(X509Certificate2 certificate)
     {
         var fields = new List<CertificateField> { new("Versão", "X.509 v" + certificate.Version) };
         foreach (var extension in certificate.Extensions)
@@ -172,13 +215,24 @@ public static class CertificateChain
         if (leaves.Count > 1) throw new ArgumentException(L.T("Há mais de um certificado de domínio. Selecione um domínio e somente a cadeia correspondente."));
         var leaf = leaves[0];
         if (key != null && !MatchesKey(leaf, key)) throw new ArgumentException(L.T("A chave privada não corresponde ao certificado do domínio."));
+        var ordered = Chain(leaf, all);
+        if (ordered.Count != all.Count) throw new ArgumentException(L.T(UnlinkedMessage));
+        return ordered;
+    }
+
+    /// <summary>Follows the verified issuers of a certificate within the supplied set.</summary>
+    private static List<X509Certificate2> Chain(X509Certificate2 leaf, IReadOnlyList<X509Certificate2> all)
+    {
         var ordered = new List<X509Certificate2> { leaf };
         var visited = new HashSet<string> { Fingerprint(leaf) };
         while (true)
         {
             var child = ordered[^1];
             var selfIssued = SameName(child.SubjectName, child.IssuerName);
-            if (selfIssued && VerifySignature(child, child)) break;
+            if (selfIssued)
+                try { if (VerifySignature(child, child)) break; }
+                // Nothing above a self-issued certificate depends on this signature.
+                catch (UnsupportedSignatureException) { break; }
             var namedParents = all.Where(c => Fingerprint(c) != Fingerprint(child) && IsCa(c) && SameName(child.IssuerName, c.SubjectName)).ToList();
             var parents = namedParents.Where(c => KeyIdentifiersMatch(child, c) && VerifySignature(child, c)).ToList();
             if (parents.Count == 0)
@@ -198,8 +252,6 @@ public static class CertificateChain
                 throw new ArgumentException(L.F("A cadeia ultrapassa o limite de intermediários permitido por {0}", parent.Subject));
             ordered.Add(parent);
         }
-        if (ordered.Count != all.Count)
-            throw new ArgumentException(L.T("Há certificados sem ligação com o domínio. A cadeia pode estar incompleta ou conter uma CA de outro certificado."));
         return ordered;
     }
 
@@ -309,7 +361,7 @@ public static class CertificateChain
                 "1.2.840.113549.1.1.12" or "1.2.840.10045.4.3.3" => HashAlgorithmName.SHA384,
                 "1.2.840.113549.1.1.13" or "1.2.840.10045.4.3.4" => HashAlgorithmName.SHA512,
                 "1.2.840.113549.1.1.10" => ReadPssHash(algorithm),
-                _ => throw new ArgumentException(L.F("Algoritmo de assinatura de certificado não suportado: {0}", oid))
+                _ => throw new UnsupportedSignatureException(L.F("Algoritmo de assinatura de certificado não suportado: {0}", oid))
             };
             if (oid.StartsWith("1.2.840.113549.1.1.", StringComparison.Ordinal))
             {
@@ -347,7 +399,7 @@ public static class CertificateChain
                     case 0: hash = ReadHashAlgorithm(field); break;
                     case 1:
                         var mask = field.ReadSequence();
-                        if (mask.ReadObjectIdentifier() != "1.2.840.113549.1.1.8") throw new ArgumentException(L.T("RSA-PSS requer MGF1 nesta versão."));
+                        if (mask.ReadObjectIdentifier() != "1.2.840.113549.1.1.8") throw new UnsupportedSignatureException(L.T("RSA-PSS requer MGF1 nesta versão."));
                         mgf = ReadHashAlgorithm(mask); mask.ThrowIfNotEmpty(); break;
                     case 2: saltLength = checked((int)field.ReadInteger()); break;
                     case 3: trailer = checked((int)field.ReadInteger()); break;
@@ -358,7 +410,7 @@ public static class CertificateChain
         algorithm.ThrowIfNotEmpty();
         int hashSize = hash.Name switch { "SHA1" => 20, "SHA256" => 32, "SHA384" => 48, "SHA512" => 64, _ => 0 };
         if (mgf != hash || saltLength != hashSize || trailer != 1)
-            throw new ArgumentException(L.T("Parâmetros RSA-PSS não suportados: use MGF1 com o mesmo hash e salt do tamanho do hash."));
+            throw new UnsupportedSignatureException(L.T("Parâmetros RSA-PSS não suportados: use MGF1 com o mesmo hash e salt do tamanho do hash."));
         return hash;
     }
 
@@ -374,7 +426,7 @@ public static class CertificateChain
             "2.16.840.1.101.3.4.2.1" => HashAlgorithmName.SHA256,
             "2.16.840.1.101.3.4.2.2" => HashAlgorithmName.SHA384,
             "2.16.840.1.101.3.4.2.3" => HashAlgorithmName.SHA512,
-            _ => throw new ArgumentException(L.F("Hash RSA-PSS não suportado: {0}", oid))
+            _ => throw new UnsupportedSignatureException(L.F("Hash RSA-PSS não suportado: {0}", oid))
         };
     }
 }

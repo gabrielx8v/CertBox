@@ -12,6 +12,7 @@ public enum InputKind { Certificate, PrivateKey, Bundle }
 public sealed record InputInfo(string Path, InputKind Kind, bool IsEncrypted, IReadOnlyList<CertificateInfo> Certificates);
 public sealed record PemParts(string Certificates, string? PrivateKey, string DomainCertificate, string? CaCertificates, string? Warning);
 public sealed record ConversionOutput(string Path, string Content);
+public sealed record SelectedExport(string Content, string? Warning);
 
 public sealed class PasswordRequiredException : Exception
 {
@@ -159,7 +160,11 @@ public static class PemService
         string.Concat(certificates.Select(c => c.ExportCertificatePem().Replace("\r\n", "\n") + "\n"));
 
     /// <summary>Exports the checked certificates, ordered using the full supplied chain.</summary>
-    public static string ExportSelected(IEnumerable<string> paths, IEnumerable<string> fingerprints, string? keyPath = null, string? password = null)
+    public static string ExportSelected(IEnumerable<string> paths, IEnumerable<string> fingerprints, string? keyPath = null, string? password = null) =>
+        ExportSelectedWithWarning(paths, fingerprints, keyPath, password).Content;
+
+    /// <summary>Same export, also reporting unchecked certificates that do not belong to the domain chain.</summary>
+    public static SelectedExport ExportSelectedWithWarning(IEnumerable<string> paths, IEnumerable<string> fingerprints, string? keyPath = null, string? password = null)
     {
         var selected = fingerprints.ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (selected.Count == 0) throw new ArgumentException(L.T("Marque pelo menos um certificado para exportar."));
@@ -169,14 +174,16 @@ public static class PemService
             var all = certificates.DistinctBy(CertificateChain.Fingerprint).ToArray();
             if (selected.Except(all.Select(CertificateChain.Fingerprint), StringComparer.OrdinalIgnoreCase).Any())
                 throw new ArgumentException(L.T("Um certificado selecionado mudou ou não está mais disponível. Carregue os arquivos novamente."));
-            var ordered = CertificateChain.OrderForExport(all).Where(c => selected.Contains(CertificateChain.Fingerprint(c))).ToArray();
+            var ordered = CertificateChain.OrderForExport(all, selected);
+            var warning = CertificateChain.HasUnlinkedUnselected(all, selected)
+                ? L.T("Há certificados não marcados sem ligação com o domínio; eles ficaram fora do arquivo.") : null;
             var pem = JoinCertificates(ordered);
-            if (keyPath == null) return pem;
+            if (keyPath == null) return new(pem, warning);
             var domain = ordered.Where(c => !CertificateChain.IsCa(c)).ToArray();
             if (domain.Length != 1) throw new ArgumentException(L.T("Marque o certificado do domínio para incluir a chave privada no PEM."));
             var (key, keyPem) = ReadKey(Encoding.UTF8.GetBytes(ExtractPrivateKey(keyPath)), password);
             using (key) CertificateChain.Order(domain, key); // Checks the key/domain pair even for a partial export.
-            return keyPem.Replace("\r\n", "\n") + "\n" + pem;
+            return new(keyPem.Replace("\r\n", "\n") + "\n" + pem, warning);
         }
         finally { foreach (var certificate in certificates) certificate.Dispose(); }
     }
@@ -203,6 +210,10 @@ public static class PemService
         return firstIsCert ? (second, first) : (first, second);
     }
 
+    /// <summary>
+    /// Reads PEM blocks. OpenSSL writes descriptions between them (RFC 7468 explanatory
+    /// text), which is ignored; leftovers of a damaged or unsupported block are not.
+    /// </summary>
     private static List<(string Label, byte[] Bytes)> ReadPem(byte[] data)
     {
         var text = Encoding.UTF8.GetString(data).TrimStart('\uFEFF');
@@ -211,13 +222,18 @@ public static class PemService
         while (PemEncoding.TryFind(remaining, out var fields))
         {
             var start = fields.Location.Start.GetOffset(remaining.Length);
-            if (!remaining[..start].Trim().IsEmpty) throw new ArgumentException(L.T("Conteúdo inesperado no arquivo PEM."));
+            if (HasPemBoundary(remaining[..start])) throw new ArgumentException(L.T("Conteúdo inesperado no arquivo PEM."));
             result.Add((remaining[fields.Label].ToString(), Convert.FromBase64String(remaining[fields.Base64Data].ToString())));
             remaining = remaining[fields.Location.End.GetOffset(remaining.Length)..];
         }
-        if (!remaining.Trim().IsEmpty && result.Count > 0) throw new ArgumentException(L.T("Conteúdo inesperado no arquivo PEM."));
+        if (result.Count > 0 && HasPemBoundary(remaining)) throw new ArgumentException(L.T("Conteúdo inesperado no arquivo PEM."));
+        // "openssl ecparam -genkey" repeats the curve in a block before the key, which already names it.
+        if (result.Any(b => IsKeyLabel(b.Item1))) result.RemoveAll(b => b.Item1 == "EC PARAMETERS");
         return result;
     }
+
+    private static bool HasPemBoundary(ReadOnlySpan<char> text) =>
+        text.Contains("-----BEGIN", StringComparison.Ordinal) || text.Contains("-----END", StringComparison.Ordinal);
 
     private static List<X509Certificate2> ReadCertificates(byte[] data, bool allowBundles = false)
     {

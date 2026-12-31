@@ -10,4 +10,6 @@ Exportar CRT guarda solo los certificados marcados, sin clave privada. Crear PEM
 
 Se aceptan certificados PEM/DER y claves RSA, EC y DSA en los formatos documentados en el README. No se admiten PFX/P12, PKCS#7, OpenSSH, Ed25519 ni PEM con cifrado antiguo Proc-Type. Los límites son 32 archivos de certificados, una clave, 128 certificados y 16 MB por archivo.
 
+Las descripciones escritas por OpenSSL entre los bloques PEM se ignoran; los bloques dañados se rechazan. Los certificados sin marcar y no vinculados al dominio no impiden la exportación y generan un aviso. Las CA raíz con un algoritmo de firma no compatible, como Ed25519, se muestran con la indicación de que la firma no se comprobó.
+
 Los archivos CRT y KEY también pueden contener texto PEM; la extensión indica su finalidad habitual y no garantiza la codificación. La aplicación identifica el contenido del archivo.

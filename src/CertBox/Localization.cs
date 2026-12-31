@@ -23,6 +23,7 @@ public static class L
     // OIDs, URLs and raw extension content retain their original values.
     public static string Detail(string value) => value
         .Replace(" · Crítica", " · " + T("Crítica"), StringComparison.Ordinal)
+        .Replace(CertificateChain.UncheckedSignature, T(CertificateChain.UncheckedSignature), StringComparison.Ordinal)
         .Replace("Identificador: ", T("Identificador") + ": ", StringComparison.Ordinal)
         .Replace("Nome alternativo (tipo ", T("Nome alternativo (tipo") + " ", StringComparison.Ordinal);
 
@@ -132,6 +133,10 @@ public static class L
         ["Marque o certificado do domínio para incluir a chave privada no PEM."] = ("Check the domain certificate to include the private key in the PEM.", "Marca el certificado del dominio para incluir la clave privada en el PEM."),
         ["Este arquivo não contém uma chave privada."] = ("This file does not contain a private key.", "Este archivo no contiene una clave privada."),
         ["Selecione uma chave privada e um certificado X.509 válidos."] = ("Select a valid private key and X.509 certificate.", "Selecciona una clave privada y un certificado X.509 válidos."),
+        ["Não carregado: {0}"] = ("Not loaded: {0}", "No cargado: {0}"),
+        ["Há certificados não marcados sem ligação com o domínio; eles ficaram fora do arquivo."] = ("Some unchecked certificates are not linked to the domain; they were left out of the file.", "Hay certificados sin marcar que no están vinculados al dominio; quedaron fuera del archivo."),
+        ["Verificação da assinatura"] = ("Signature check", "Comprobación de la firma"),
+        [CertificateChain.UncheckedSignature] = ("Not checked: algorithm not supported in this version", "No comprobada: algoritmo no compatible con esta versión"),
         ["Conteúdo inesperado no arquivo PEM."] = ("Unexpected content in the PEM file.", "Contenido inesperado en el archivo PEM."),
         ["O arquivo CRT deve conter apenas certificados X.509."] = ("The CRT file must contain only X.509 certificates.", "El archivo CRT debe contener solo certificados X.509."),
         ["O arquivo KEY deve conter uma única chave privada."] = ("The KEY file must contain a single private key.", "El archivo KEY debe contener una sola clave privada."),
