@@ -3,6 +3,13 @@
 Desenvolvido com IA: o código, a interface e o ícone foram produzidos com uso
 de IA. Bibliotecas externas mantêm sua autoria e suas licenças.
 
+## Não lançado
+
+- Avalonia 12.2.2 nas duas plataformas, com MicroCom.Runtime 0.11.7.
+- Lockfiles, inventário de dependências e avisos de terceiros atualizados.
+- O workflow Verify confere os lockfiles antes dos testes, para detectar arquivos
+  desatualizados.
+
 ## 2.3.1 — atualização de dependências
 
 - Avalonia 12.1.6 nas duas plataformas, com versão centralizada para manter
