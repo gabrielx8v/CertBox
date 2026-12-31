@@ -518,7 +518,13 @@ public sealed class MainWindow : Window
         catch (Exception ex) when (IsConversionError(ex)) { SetError(ex); }
     }
 
-    private void Accept(string[] paths) { selection.Accept(paths); password.Text = ""; status.IsVisible = false; Refresh(); }
+    private void Accept(string[] paths)
+    {
+        var rejected = selection.Accept(paths);
+        password.Text = ""; status.IsVisible = false; Refresh();
+        if (rejected.Count > 0)
+            SetStatus(L.F("Não carregado: {0}", string.Join(" · ", rejected.Select(r => Path.GetFileName(r.Path) + " — " + ErrorMessage(r.Error)))), true);
+    }
 
     private void Refresh()
     {
@@ -604,14 +610,15 @@ public sealed class MainWindow : Window
         busy = true; Refresh();
         try
         {
-            var content = await Task.Run(() => PemService.ExportSelected(paths, selected, key, secret));
+            var content = await Task.Run(() => PemService.ExportSelectedWithWarning(paths, selected, key, secret));
             var extension = pem ? "pem" : "crt";
             var name = Path.GetFileNameWithoutExtension(source) + "-" + L.T("selecionados") + "." + extension;
             var output = await ChooseOutput(extension, name);
             if (output == null) { SetStatus(L.T("Salvamento cancelado.")); return; }
-            PemService.SaveFiles(new[] { new ConversionOutput(output, content) }, inputs, true);
+            PemService.SaveFiles(new[] { new ConversionOutput(output, content.Content) }, inputs, true);
             password.Text = "";
-            SetStatus(L.F("{0} salvo em {1}", extension.ToUpperInvariant(), output) + (key == null ? "" : L.T(" · Inclui a chave privada.")));
+            SetStatus(L.F("{0} salvo em {1}", extension.ToUpperInvariant(), output) + (key == null ? "" : L.T(" · Inclui a chave privada."))
+                + (content.Warning == null ? "" : " · " + content.Warning));
         }
         catch (Exception ex) when (IsConversionError(ex)) { SetError(ex); if (ex is PasswordRequiredException) password.Focus(); }
         finally { busy = false; Refresh(); }
@@ -637,17 +644,15 @@ public sealed class MainWindow : Window
 
     private static bool IsConversionError(Exception ex) => ex is IOException or UnauthorizedAccessException or ArgumentException or PasswordRequiredException or System.Security.Cryptography.CryptographicException;
 
-    private void SetError(Exception exception)
+    private void SetError(Exception exception) => SetStatus(ErrorMessage(exception), true);
+
+    private static string ErrorMessage(Exception exception) => exception switch
     {
-        var message = exception switch
-        {
-            FileNotFoundException or DirectoryNotFoundException => L.T("Arquivo ou pasta não encontrado. Carregue os arquivos novamente ou escolha outro destino."),
-            UnauthorizedAccessException or IOException => L.T("Não foi possível acessar o arquivo. Verifique as permissões e se ele está em uso."),
-            System.Security.Cryptography.CryptographicException => L.T("Não foi possível ler os dados criptográficos. Verifique se o arquivo é um certificado ou uma chave em formato suportado."),
-            _ => exception.Message
-        };
-        SetStatus(message, true);
-    }
+        FileNotFoundException or DirectoryNotFoundException => L.T("Arquivo ou pasta não encontrado. Carregue os arquivos novamente ou escolha outro destino."),
+        UnauthorizedAccessException or IOException => L.T("Não foi possível acessar o arquivo. Verifique as permissões e se ele está em uso."),
+        System.Security.Cryptography.CryptographicException => L.T("Não foi possível ler os dados criptográficos. Verifique se o arquivo é um certificado ou uma chave em formato suportado."),
+        _ => exception.Message
+    };
 
     private void SetStatus(string text, bool error = false)
     {

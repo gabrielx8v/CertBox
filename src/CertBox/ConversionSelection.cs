@@ -6,6 +6,8 @@ namespace CertBox;
 
 public enum ConversionDirection { ToPem, FromPem }
 
+public sealed record RejectedInput(string Path, Exception Error);
+
 /// <summary>Selection logic independent of the desktop UI.</summary>
 public sealed class ConversionSelection
 {
@@ -30,19 +32,32 @@ public sealed class ConversionSelection
         if (certificates.Count == 0 && Key == null) Direction = ConversionDirection.ToPem;
     }
 
-    public void Accept(IEnumerable<string> paths)
+    /// <summary>
+    /// Loads the readable files and returns the others. A lone unreadable file throws,
+    /// and a combination that is not allowed leaves the current selection untouched.
+    /// </summary>
+    public IReadOnlyList<RejectedInput> Accept(IEnumerable<string> paths)
     {
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var incomingPaths = paths.Distinct(comparer).ToArray();
         if (incomingPaths.Length is < 1 or > 33) throw new ArgumentException(L.T("Selecione até 32 arquivos de certificados e uma chave privada."));
-        var incoming = incomingPaths.Select(PemService.Inspect).ToArray();
+        var rejected = new List<RejectedInput>();
+        var accepted = new List<InputInfo>();
+        foreach (var path in incomingPaths)
+        {
+            try { accepted.Add(PemService.Inspect(path)); }
+            catch (Exception ex) when (incomingPaths.Length > 1 && ex is (IOException or UnauthorizedAccessException or ArgumentException or System.Security.Cryptography.CryptographicException))
+            { rejected.Add(new(path, ex)); }
+        }
+        if (accepted.Count == 0) return rejected;
+        var incoming = accepted.ToArray();
         var bundles = incoming.Where(f => f.Kind == InputKind.Bundle).ToArray();
         if (bundles.Length > 0)
         {
             if (incoming.Length != 1) throw new ArgumentException(L.T("Selecione um PEM com chave sozinho para extrair seus componentes."));
             Validate(new[] { bundles[0] });
             certificates = new() { bundles[0] }; Key = null; Direction = ConversionDirection.FromPem;
-            return;
+            return rejected;
         }
         var keys = incoming.Where(f => f.Kind == InputKind.PrivateKey).ToArray();
         if (keys.Length > 1) throw new ArgumentException(L.T("Selecione uma única chave privada."));
@@ -63,6 +78,7 @@ public sealed class ConversionSelection
             && next[0].Certificates.Any(c => !c.IsCa) && Path.GetExtension(next[0].Path).Equals(".pem", StringComparison.OrdinalIgnoreCase)
             ? ConversionDirection.FromPem : ConversionDirection.ToPem;
         certificates = next; Key = nextKey; Direction = direction;
+        return rejected;
     }
 
     private static void Validate(IEnumerable<InputInfo> files)

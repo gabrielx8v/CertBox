@@ -40,7 +40,7 @@ internal static class Program
             Require(domain.AdditionalFields.Count > 0 && domain.DnsNames.Count > 0, "Campos dinâmicos e SAN");
             foreach (var certificate in ordered)
             {
-                var content = PemService.ExportSelected(new[] { bundle }, new[] { certificate.Fingerprint });
+                var content = PemService.ExportSelectedWithWarning(new[] { bundle }, new[] { certificate.Fingerprint }).Content;
                 var path = Path.Combine(output, certificate.Fingerprint + ".crt");
                 PemService.SaveFiles(new[] { new ConversionOutput(path, content) }, new[] { bundle }, true);
                 var saved = PemService.Inspect(path);
@@ -48,13 +48,13 @@ internal static class Program
             }
             var intermediateIds = ordered.Where(c => c.IsCa && !c.IsRoot).Select(c => c.Fingerprint).ToArray();
             var caPath = Path.Combine(output, "intermediarias.crt");
-            PemService.SaveFiles(new[] { new ConversionOutput(caPath, PemService.ExportSelected(new[] { bundle }, intermediateIds)) }, new[] { bundle }, true);
+            PemService.SaveFiles(new[] { new ConversionOutput(caPath, PemService.ExportSelectedWithWarning(new[] { bundle }, intermediateIds).Content) }, new[] { bundle }, true);
             Require(PemService.Inspect(caPath).Certificates.Count == 2, "Agrupamento de duas intermediárias");
             var selected = new[] { domain.Fingerprint };
             foreach (var source in new[] { bundle, Fixture("haproxy-protegido.pem") })
             {
                 var pemPath = Path.Combine(output, Path.GetFileName(source)!);
-                var pem = PemService.ExportSelected(new[] { source }, selected, source, "teste123");
+                var pem = PemService.ExportSelectedWithWarning(new[] { source }, selected, source, "teste123").Content;
                 PemService.SaveFiles(new[] { new ConversionOutput(pemPath, pem) }, new[] { source }, true);
                 var saved = PemService.Inspect(pemPath);
                 Require(saved.Kind == InputKind.Bundle && saved.Certificates.Count == 1, "PEM com chave: " + Path.GetFileName(source));
@@ -105,7 +105,7 @@ internal static class Program
                     "Preferência gravada e recarregada com runtime reduzido: " + language);
                 Require(Field<HashSet<string>>(window, "checkedCertificates").Count == selectedBefore.Length,
                     "Seleção preservada na publicação: " + language);
-                var content = PemService.ExportSelected(new[] { bundle }, new[] { domain.Fingerprint });
+                var content = PemService.ExportSelectedWithWarning(new[] { bundle }, new[] { domain.Fingerprint }).Content;
                 Require(!content.Contains("PRIVATE KEY") && content.Contains("CERTIFICATE"), "CRT sem chave em " + language);
                 Require(Documents.Read("PRIVACY", language).Contains("%LOCALAPPDATA%")
                     && Documents.Read("HELP", language).Contains("TLS"), "Privacidade e ajuda incorporadas: " + language);
