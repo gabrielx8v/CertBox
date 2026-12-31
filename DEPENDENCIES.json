@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "checkedOn": "2026-11-18",
+  "checkedOn": "2026-12-30",
   "components": [
     {
       "name": "Avalonia",
-      "version": "12.1.6",
+      "version": "12.2.2",
       "packages": [
         "Avalonia",
         "Avalonia.Win32",
@@ -19,7 +19,7 @@
       ],
       "license": "MIT; bundled Inter font: OFL-1.1",
       "repository": "https://github.com/AvaloniaUI/Avalonia",
-      "commit": "cf8e564674700348947e93ab19105f27afe859a9"
+      "commit": "544998eebf83ef4682b3201b40118a5554f9a69d"
     },
     {
       "name": "SkiaSharp",
@@ -62,13 +62,13 @@
     },
     {
       "name": "MicroCom.Runtime",
-      "version": "0.11.6",
+      "version": "0.11.7",
       "packages": [
         "MicroCom.Runtime"
       ],
       "license": "MIT",
       "repository": "https://github.com/kekekeks/MicroCom",
-      "commit": "76785efcafd91b5902fd19dd11145f6dd655b7b4",
+      "commit": "cd2fa3c89525fbe7b46bd13f9ec8c77bd829e815",
       "provenance": "Repository commit stamped in the NuGet package nuspec."
     },
     {
@@ -99,10 +99,10 @@
   "buildOnly": [
     {
       "name": "Avalonia.BuildServices",
-      "version": "11.3.2",
+      "version": "12.0.0",
       "license": "MIT",
       "repository": "https://github.com/AvaloniaUI/Avalonia.BuildServices",
-      "commit": "777f975b0a0cecf0311273711d56697212c558c0"
+      "commit": "685c3525eec51a4e96903c1b163b5a0c6aaf2709"
     },
     {
       "name": "Microsoft.NET.ILLink.Tasks",

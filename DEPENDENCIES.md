@@ -1,7 +1,8 @@
 # Dependências e fontes correspondentes
 
 Desenvolvido com IA. Componentes externos mantêm a autoria e as licenças dos
-projetos originais. Referência: entregas Windows x64 e Linux x64 do CertBox 2.3.1.
+projetos originais. Referência: código posterior ao CertBox 2.3.1, para as próximas
+entregas Windows x64 e Linux x64. O inventário de cada release está na respectiva tag.
 
 As versões resolvidas estão em packages.windows.lock.json e packages.linux.lock.json.
 Todos os pacotes Avalonia usam a propriedade AvaloniaVersion do projeto, inclusive
@@ -10,17 +11,17 @@ upstream e os endereços para obter as fontes correspondentes.
 
 | Componente | Versão | Licença principal | Fonte da revisão |
 | --- | --- | --- | --- |
-| Avalonia, Win32/X11/FreeDesktop/AtSpi, Skia, HarfBuzz, Fluent e fonte | 12.1.6 | MIT; Inter sob OFL 1.1 | [Avalonia](https://github.com/AvaloniaUI/Avalonia/tree/cf8e564674700348947e93ab19105f27afe859a9) |
+| Avalonia, Win32/X11/FreeDesktop/AtSpi, Skia, HarfBuzz, Fluent e fonte | 12.2.2 | MIT; Inter sob OFL 1.1 | [Avalonia](https://github.com/AvaloniaUI/Avalonia/tree/544998eebf83ef4682b3201b40118a5554f9a69d) |
 | SkiaSharp e nativos Windows/Linux | 3.119.4 | MIT e avisos nativos | [SkiaSharp](https://github.com/mono/SkiaSharp/tree/f568ac94dd768ef9a2f593537cfde2dd0d348ef5) |
 | HarfBuzzSharp e nativos Windows/Linux | 8.3.1.3 | MIT e avisos nativos | [HarfBuzzSharp](https://github.com/mono/SkiaSharp/tree/2888c737ad016d584c74525e2d35db5097ea8576) |
 | ANGLE, somente Windows | 2.1.27548.20260419 | BSD e avisos internos | [ANGLE](https://github.com/AvaloniaUI/angle/tree/1c89805903c1482166356d3b950d474973180e61) |
-| MicroCom.Runtime | 0.11.6 | MIT | [MicroCom](https://github.com/kekekeks/MicroCom/tree/76785efcafd91b5902fd19dd11145f6dd655b7b4) |
+| MicroCom.Runtime | 0.11.7 | MIT | [MicroCom](https://github.com/kekekeks/MicroCom/tree/cd2fa3c89525fbe7b46bd13f9ec8c77bd829e815) |
 | Tmds.DBus.Protocol, somente Linux | 0.94.1 | MIT | [Tmds.DBus](https://github.com/tmds/Tmds.DBus/tree/b4a7fed0b878f74cb54f7cca84d2889af4e596ba) |
 | Runtime .NET Windows/Linux | 10.0.15 | MIT e avisos internos | [.NET](https://github.com/dotnet/dotnet/tree/8e0f8ed2312954727f8919d7d1c2f78b483b4ee7) |
 
 O SDK de compilação foi atualizado para 11.0.100. O aplicativo continua em
 net10.0 e o runtime distribuído permanece 10.0.15. O SDK, Avalonia.BuildServices
-11.3.2 e Microsoft.NET.ILLink.Tasks 10.0.15 são ferramentas de compilação;
+12.0.0 e Microsoft.NET.ILLink.Tasks 10.0.15 são ferramentas de compilação;
 suas revisões também estão no inventário JSON. O SDK completo não é distribuído
 no executável. As versões efetivamente restauradas constam dos lockfiles.
 
