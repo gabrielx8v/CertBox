@@ -7,16 +7,16 @@ not replace them.
 - .NET runtime 10 (Microsoft and contributors): MIT and additional notices.
   https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
   https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
-- Avalonia 12.1.6, Avalonia.Win32, Avalonia.Skia, Avalonia.HarfBuzz,
+- Avalonia 12.2.2, Avalonia.Win32, Avalonia.Skia, Avalonia.HarfBuzz,
   Avalonia.Themes.Fluent and related components: MIT.
-  https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md
+  https://github.com/AvaloniaUI/Avalonia/blob/544998eebf83ef4682b3201b40118a5554f9a69d/licence.md
 - Inter font: SIL Open Font License 1.1. https://github.com/rsms/inter/blob/master/LICENSE.txt
 - SkiaSharp and HarfBuzzSharp (Microsoft/Xamarin and contributors): MIT, with
   Skia/HarfBuzz upstream notices. https://github.com/mono/SkiaSharp
   https://github.com/harfbuzz/harfbuzz
 - MicroCom.Runtime: MIT. https://github.com/kekekeks/MicroCom
 - Linux: Avalonia.X11, Avalonia.FreeDesktop and Avalonia.FreeDesktop.AtSpi
-  12.1.6 (MIT), plus Tmds.DBus.Protocol 0.94.1 (Tom Deseyn and original
+  12.2.2 (MIT), plus Tmds.DBus.Protocol 0.94.1 (Tom Deseyn and original
   contributors, MIT). https://github.com/tmds/Tmds.DBus
 - Windows only: ANGLE and its original notices. Linux builds do not include ANGLE.
 
